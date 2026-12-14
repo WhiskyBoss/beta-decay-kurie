@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>β 衰變與居里圖 Beta Decay &amp; Kurie Plot</title>
+<style>
+:root{--bg:#0e1410;--card:#17231a;--card2:#1e2e22;--ink:#eef7ee;--mut:#a7bfa9;--acc:#7ee08a;--acc2:#ffd166;--bad:#ff8fa3;--line:#2c4432}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;background:radial-gradient(1000px 500px at 15% -10%,#1f4d2a,transparent),var(--bg);color:var(--ink);line-height:1.55}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(24px,4.5vw,38px);margin:.2em 0}.sub{color:var(--mut);max-width:78ch}
+.badge{display:inline-block;background:#17351f;color:var(--acc);border:1px solid #2c5c38;border-radius:999px;padding:2px 10px;font-size:13px;margin-right:6px}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:860px){.grid{grid-template-columns:340px 1fr}.kpis{grid-template-columns:repeat(4,1fr)}}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{font-size:17px;margin:0 0 10px}.card h3{font-size:15px;margin:14px 0 6px;color:var(--acc)}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 2px}label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}select{width:100%;padding:8px;border-radius:8px;background:#0d1a10;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}button{background:#23402a;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 13px;cursor:pointer;font-size:14px}button:hover,button.on{background:var(--acc);color:#0c2411;border-color:var(--acc)}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.kpi .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}.kpi .k{font-size:12px;color:var(--mut)}
+canvas{width:100%;height:auto;display:block;background:#0a120c;border:1px solid var(--line);border-radius:10px}
+.formula{background:#0a120c;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;overflow-x:auto;white-space:nowrap}
+.note{color:var(--mut);font-size:13px}.insight{border-left:3px solid var(--acc);padding:6px 12px;background:#ffffff10;border-radius:0 8px 8px 0}
+footer{color:var(--mut);font-size:13px;border-top:1px solid var(--line);margin-top:26px;padding-top:14px}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px}.chk input{width:18px;height:18px;accent-color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<span class="badge">核物理</span><span class="badge">弱作用</span><span class="badge">端點擬合</span>
+<h1>β 衰變與居里圖</h1>
+<p class="sub">Beta Decay &amp; Kurie Plot：β 能譜由相空間 pE(Q−T)²、庫侖修正的費米函數 F(Z,E) 與形狀因子 C(E) 決定。把能譜開根號並除去 pEF 後得到居里圖——容許躍遷是一條直線，外推到零即端點能量（Q 值）。可切換真實形狀與「假設形狀」不一致時，居里圖如何彎曲、端點如何被估偏。費米函數為點核近似（教學模型，未含屏蔽與有限核大小）。</p>
+<div class="formula">N(T) ∝ p·E·(Q−T)·√[(Q−T)²−m<sub>ν</sub>²]·F(Z,E)·C(E)，&nbsp; K(T)=√[N/(pEF C<sub>假設</sub>)] ∝ (Q−T)</div>
+</header>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="grid">
+<section class="card">
+<h2>控制</h2>
+<div class="row" id="presets">
+<button data-preset="h3">³H 氚</button>
+<button data-preset="c14">¹⁴C</button>
+<button data-preset="p32" class="on">³²P</button>
+<button data-preset="y90">⁹⁰Y</button>
+<button data-preset="na22">²²Na β⁺</button>
+<button data-preset="unique">第一禁戒（示意）</button>
+</div>
+<label>端點 Q（對數刻度）<b id="v-Q"></b></label>
+<input type="range" id="Qlog" min="-2.3" max="0.6" step="0.005">
+<label>子核電荷 Z<sub>d</sub> <b id="v-Zd"></b></label>
+<input type="range" id="Zd" min="1" max="60" step="1">
+<label>衰變模式</label>
+<select id="mode"><option value="minus">β⁻（電子被子核吸引，F&gt;1）</option>
+<option value="plus">β⁺（正電子被排斥，F&lt;1）</option></select>
+<label>真實形狀因子 C(E)</label>
+<select id="shape">
+<option value="allowed">容許躍遷 C=1</option>
+<option value="unique">第一禁戒 unique：C ∝ p²+q²</option>
+<option value="tilted">非 unique 近似：C=1+0.6(T/Q−½)（示意）</option>
+</select>
+<label>居里圖假設的形狀因子</label>
+<select id="assumed">
+<option value="allowed">容許躍遷 C=1</option>
+<option value="unique">第一禁戒 unique</option>
+<option value="tilted">非 unique 近似（示意）</option>
+</select>
+<label>微中子質量 m<sub>ν</sub>（示意放大，實際上限 &lt;1 eV）<b id="v-mnu"></b></label>
+<input type="range" id="mnu" min="0" max="5000" step="10" value="0">
+<h3>端點擬合窗（佔 Q 的比例）</h3>
+<label>下限 <b id="v-lo"></b></label><input type="range" id="lo" min="0" max="80" step="1" value="20">
+<label>上限 <b id="v-hi"></b></label><input type="range" id="hi" min="30" max="99" step="1" value="85">
+<h3>合成實驗資料（Poisson 雜訊）</h3>
+<label class="chk"><input type="checkbox" id="show-data" checked> 顯示合成資料點</label>
+<label>總計數 <b id="v-counts"></b></label>
+<input type="range" id="counts" min="3" max="6" step="0.1" value="5.3">
+<div class="row"><button id="regen">換一組雜訊（新種子）</button></div>
+<p class="note">合成資料以固定種子的偽隨機 Poisson 抽樣產生（教學示意，非真實實驗數據）。擬合窗太靠近端點時計數太少、雜訊主導；形狀假設錯誤時居里圖彎曲（R² 下降）且端點外推有系統偏差——這正是實驗上判讀躍遷類型與 Q 值的方法。</p>
+<div class="insight" id="insight"></div>
+</section>
+
+<section>
+<div class="card">
+<h2>β 能譜 N(T)</h2>
+<canvas id="cv-spec" width="920" height="470"></canvas>
+<p class="note">綠線：理論能譜（歸一化）；黃柱：合成資料直方圖（同一歸一化）。β⁻ 的費米函數把能譜推向低能端，β⁺ 則壓抑低能端；m<sub>ν</sub>&gt;0 時端點下移 m<sub>ν</sub> 且端點附近形狀改變（氚端點實驗的原理，示意放大）。</p>
+</div>
+<div class="card" style="margin-top:14px">
+<h2>居里圖 K(T)</h2>
+<canvas id="cv-kurie" width="920" height="470"></canvas>
+<p class="note">綠線：理論居里函數；黃點：合成資料；白虛線：擬合窗內的線性迴歸，外推與橫軸交點即端點估計。假設形狀與真實形狀一致（且 m<sub>ν</sub>=0）時為完美直線。</p>
+</div>
+</section>
+</div>
+
+<footer>
+<p><strong>免責聲明：</strong>本頁為非營利教育用途的教學模型。預設 Q 值為整理近似；費米函數採點核非相對論近似，未含原子屏蔽、有限核大小、輻射修正與偵測器響應；合成資料為示意模擬，不可作為核數據或實驗分析依據。</p>
+</footer>
+</div>
+
+<script>
+"use strict";
+const ME=0.51099895; /* electron mass, MeV */
+const ALPHA=1/137.035999;
+const PRESETS={
+  h3:{Q:0.0186,Zd:2,mode:"minus",shape:"allowed",label:"³H"},
+  c14:{Q:0.1565,Zd:7,mode:"minus",shape:"allowed",label:"¹⁴C"},
+  p32:{Q:1.710,Zd:16,mode:"minus",shape:"allowed",label:"³²P"},
+  y90:{Q:2.280,Zd:40,mode:"minus",shape:"allowed",label:"⁹⁰Y"},
+  na22:{Q:0.546,Zd:10,mode:"plus",shape:"allowed",label:"²²Na"},
+  unique:{Q:1.000,Zd:30,mode:"minus",shape:"unique",label:"第一禁戒（示意）"}
+};
+function momentum(T){const E=T+ME;return Math.sqrt(Math.max(0,E*E-ME*ME));}
+/* Fermi function, point-nucleus approximation:
+   F = 2πη/(1−exp(−2πη)), η = ±ZαE/p  (+ for β−, − for β+) */
+function fermi(Zd,T,mode){
+  if(Zd===0||T<=0)return Zd===0?1:(mode==="minus"?Infinity:0);
+  const E=T+ME,p=momentum(T);
+  const eta=(mode==="minus"?1:-1)*Zd*ALPHA*E/p;
+  const x=2*Math.PI*eta;
+  if(Math.abs(x)<1e-8)return 1+x/2;
+  return x/(1-Math.exp(-x));
+}
+function shapeFactor(type,T,Q){
+  if(type==="unique"){const p=momentum(T)/ME,q=(Q-T)/ME;return p*p+q*q;}
+  if(type==="tilted")return Math.max(0.05,1+0.6*(T/Q-0.5));
+  return 1; /* allowed */
+}
+/* Unnormalised spectrum; mnu in MeV. Zero outside [0, Q−mν]. */
+function spectrumRaw(T,p){
+  const mnu=p.mnu||0,delta=p.Q-T;
+  if(T<=0||delta<=mnu)return 0;
+  const E=T+ME,pp=momentum(T);
+  return pp*E*delta*Math.sqrt(delta*delta-mnu*mnu)*
+    fermi(p.Zd,T,p.mode)*shapeFactor(p.shape,T,p.Q);
+}
+function integrate(f,a,b,n){
+  n=n||2000;let s=0;const h=(b-a)/n;
+  for(let i=0;i<=n;i++){const w=(i===0||i===n)?1:(i%2?4:2);
+    s+=w*f(a+i*h);}return s*h/3;
+}
+function spectrumNorm(p){return integrate(T=>spectrumRaw(T,p),0,p.Q,1200);}
+function spectrumPDF(T,p,norm){return spectrumRaw(T,p)/(norm||spectrumNorm(p));}
+function meanEnergy(p){
+  const n=spectrumNorm(p);
+  return integrate(T=>T*spectrumRaw(T,p),0,p.Q,1200)/n;
+}
+/* Kurie function with an assumed shape factor. For allowed truth +
+   allowed assumption + mν=0 this is exactly Q−T. */
+function kurie(T,p,assumed){
+  if(T<=0||T>=p.Q)return 0;
+  const E=T+ME,pp=momentum(T);
+  const denom=pp*E*fermi(p.Zd,T,p.mode)*shapeFactor(assumed||"allowed",T,p.Q);
+  return Math.sqrt(spectrumRaw(T,p)/denom);
+}
+function linFit(xs,ys){
+  const n=xs.length;let sx=0,sy=0,sxx=0,sxy=0;
+  for(let i=0;i<n;i++){sx+=xs[i];sy+=ys[i];sxx+=xs[i]*xs[i];sxy+=xs[i]*ys[i];}
+  const den=n*sxx-sx*sx,slope=(n*sxy-sx*sy)/den,intercept=(sy-slope*sx)/n;
+  const ybar=sy/n;let ssRes=0,ssTot=0;
+  for(let i=0;i<n;i++){const yh=intercept+slope*xs[i];
+    ssRes+=(ys[i]-yh)*(ys[i]-yh);ssTot+=(ys[i]-ybar)*(ys[i]-ybar);}
+  return {slope:slope,intercept:intercept,
+    endpoint:slope!==0?-intercept/slope:NaN,
+    r2:ssTot>0?1-ssRes/ssTot:1,n:n};
+}
+/* Noiseless Kurie endpoint fit over a fractional window of Q. */
+function kurieFit(p,assumed,loFrac,hiFrac){
+  const xs=[],ys=[],N=240;
+  for(let i=0;i<=N;i++){const T=p.Q*(loFrac+(hiFrac-loFrac)*i/N);
+    xs.push(T);ys.push(kurie(T,p,assumed));}
+  return linFit(xs,ys);
+}
+function mulberry32(seed){let a=seed>>>0;
+  return function(){a|=0;a=a+0x6D2B79F5|0;
+    let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;};}
+function poisson(lambda,rng){
+  if(lambda<=0)return 0;
+  if(lambda<30){const L=Math.exp(-lambda);let k=0,pr=1;
+    do{k++;pr*=rng();}while(pr>L);return k-1;}
+  /* normal approximation for large lambda */
+  const u=Math.max(1e-12,rng()),v=rng();
+  const z=Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+  return Math.max(0,Math.round(lambda+z*Math.sqrt(lambda)));
+}
+/* Synthetic binned data + Kurie fit on the data points in the window. */
+function syntheticData(p,opts){
+  opts=opts||{};
+  const bins=opts.bins||60,total=opts.total||200000,seed=opts.seed||42;
+  const assumed=opts.assumed||"allowed";
+  const lo=opts.lo===undefined?0.2:opts.lo,hi=opts.hi===undefined?0.85:opts.hi;
+  const rng=mulberry32(seed),norm=spectrumNorm(p),w=p.Q/bins,pts=[];
+  for(let i=0;i<bins;i++){
+    const T=(i+0.5)*w;
+    const expected=total*spectrumRaw(T,p)/norm*w;
+    const count=poisson(expected,rng);
+    let K=null;
+    if(count>0&&T<p.Q){const E=T+ME,pp=momentum(T);
+      K=Math.sqrt(count/(pp*E*fermi(p.Zd,T,p.mode)*
+        shapeFactor(assumed,T,p.Q)*w));}
+    pts.push({T:T,count:count,expected:expected,kurie:K});
+  }
+  const sel=pts.filter(d=>d.kurie!==null&&d.T>=lo*p.Q&&d.T<=hi*p.Q);
+  const fit=sel.length>=3?linFit(sel.map(d=>d.T),sel.map(d=>d.kurie)):null;
+  return {points:pts,fit:fit,binWidth:w,total:total,seed:seed};
+}
+
+const state={preset:"p32",Q:PRESETS.p32.Q,Zd:16,mode:"minus",
+  shape:"allowed",assumed:"allowed",mnuEV:0,lo:0.20,hi:0.85,
+  showData:true,total:200000,seed:42};
+function params(){return {Q:state.Q,Zd:state.Zd,mode:state.mode,
+  shape:state.shape,mnu:state.mnuEV*1e-6};}
+
+const $=id=>document.getElementById(id);
+const fmt=(x,n)=>(x===null||x===undefined||!isFinite(x))?"—":x.toFixed(n===undefined?3:n);
+const fmtQ=q=>q<0.1?fmt(q*1000,1)+" keV":fmt(q,3)+" MeV";
+function ctxOf(id){const cv=$(id);if(!cv||!cv.getContext)return null;
+  try{return cv.getContext("2d");}catch(e){return null;}}
+function axes(ctx,W,H,pad,x1,y1,xl,yl){
+  ctx.strokeStyle="#2c4432";ctx.fillStyle="#a7bfa9";ctx.font="13px system-ui";
+  ctx.strokeRect(pad.l,pad.t,W-pad.l-pad.r,H-pad.t-pad.b);
+  for(let i=0;i<=4;i++){const xv=x1*i/4,px=pad.l+(W-pad.l-pad.r)*i/4;
+    ctx.fillText(fmt(xv,x1<0.1?3:2),px-10,H-pad.b+18);
+    const yv=y1*i/4,py=H-pad.b-(H-pad.t-pad.b)*i/4;
+    ctx.fillText(fmt(yv,2),6,py+4);}
+  ctx.fillText(xl,W/2-40,H-6);ctx.save();ctx.translate(15,H/2+34);
+  ctx.rotate(-Math.PI/2);ctx.fillText(yl,0,0);ctx.restore();
+  return {X:x=>pad.l+x/x1*(W-pad.l-pad.r),
+          Y:y=>H-pad.b-y/y1*(H-pad.t-pad.b)};
+}
+let lastData=null,lastFit=null,lastMean=0;
+function refresh(){
+  const p=params(),norm=spectrumNorm(p);
+  lastMean=meanEnergy(p);
+  lastFit=kurieFit(p,state.assumed,state.lo,state.hi);
+  lastData=syntheticData(p,{total:state.total,seed:state.seed,
+    assumed:state.assumed,lo:state.lo,hi:state.hi});
+  $("Qlog").value=Math.log10(state.Q);$("Zd").value=state.Zd;
+  $("mode").value=state.mode;$("shape").value=state.shape;
+  $("assumed").value=state.assumed;$("mnu").value=state.mnuEV;
+  $("lo").value=Math.round(state.lo*100);$("hi").value=Math.round(state.hi*100);
+  $("v-Q").textContent=fmtQ(state.Q);$("v-Zd").textContent=state.Zd;
+  $("v-mnu").textContent=state.mnuEV+" eV";
+  $("v-lo").textContent=Math.round(state.lo*100)+"%";
+  $("v-hi").textContent=Math.round(state.hi*100)+"%";
+  $("v-counts").textContent=state.total.toLocaleString("en-US");
+  const dFit=lastData.fit;
+  const kpis=[
+    ["真實端點 Q",fmtQ(state.Q),"模式 "+(state.mode==="minus"?"β⁻":"β⁺")+"，Z_d="+state.Zd],
+    ["理論居里擬合端點",fmtQ(lastFit.endpoint),"R²="+fmt(lastFit.r2,5)],
+    ["合成資料擬合端點",dFit?fmtQ(dFit.endpoint):"—",
+      dFit?"偏差 "+fmt(100*(dFit.endpoint/state.Q-1),2)+"%":"計數不足"],
+    ["平均動能 ⟨T⟩",fmtQ(lastMean),"⟨T⟩/Q = "+fmt(lastMean/state.Q,3)]
+  ];
+  $("kpis").innerHTML=kpis.map(k=>'<div class="kpi"><div class="k">'+k[0]+
+    '</div><div class="v">'+k[1]+'</div><div class="k">'+k[2]+"</div></div>").join("");
+  const match=state.shape===state.assumed;
+  $("insight").innerHTML=(match
+    ?"假設形狀與真實形狀一致：居里圖應為直線（m<sub>ν</sub>=0 時 R²≈1），端點外推無系統偏差。"
+    :"⚠️ 假設形狀與真實形狀不一致：居里圖彎曲（R²="+fmt(lastFit.r2,4)+
+     "），理論端點估計偏離真實 Q 約 "+fmt(100*(lastFit.endpoint/state.Q-1),1)+
+     "%。實驗上正是用這種彎曲判讀躍遷類型。")+
+    " F(Z<sub>d</sub>, ⟨T⟩)="+fmt(fermi(state.Zd,lastMean,state.mode),3)+
+    "（"+(state.mode==="minus"?"β⁻ 低能增強":"β⁺ 低能壓抑")+"）。";
+  drawSpectrum(p,norm);drawKurie(p);
+}
+function drawSpectrum(p,norm){
+  const ctx=ctxOf("cv-spec");if(!ctx)return;
+  const W=920,H=470,pad={l:56,r:16,t:16,b:44};
+  let ymax=0;for(let i=1;i<200;i++)
+    ymax=Math.max(ymax,spectrumRaw(p.Q*i/200,p)/norm);
+  ymax*=1.15;ctx.clearRect(0,0,W,H);
+  const m=axes(ctx,W,H,pad,p.Q,ymax,"電子動能 T (MeV)","N(T) (1/MeV)");
+  if(state.showData&&lastData){ctx.fillStyle="#ffd166aa";
+    for(const d of lastData.points){
+      const h=d.count/(state.total*lastData.binWidth);
+      ctx.fillRect(m.X(d.T-lastData.binWidth/2),m.Y(h),
+        Math.max(1,m.X(lastData.binWidth)-m.X(0)-1),m.Y(0)-m.Y(h));}}
+  ctx.strokeStyle="#7ee08a";ctx.lineWidth=2.5;ctx.beginPath();
+  for(let i=0;i<=240;i++){const T=p.Q*i/240;
+    const y=spectrumRaw(Math.max(T,1e-9),p)/norm;
+    i?ctx.lineTo(m.X(T),m.Y(y)):ctx.moveTo(m.X(T),m.Y(y));}
+  ctx.stroke();ctx.lineWidth=1;
+  ctx.strokeStyle="#ff8fa3";ctx.setLineDash([5,4]);ctx.beginPath();
+  ctx.moveTo(m.X(p.Q),pad.t);ctx.lineTo(m.X(p.Q),H-pad.b);ctx.stroke();
+  ctx.setLineDash([]);ctx.fillStyle="#ff8fa3";ctx.font="14px system-ui";
+  ctx.fillText("Q="+fmtQ(p.Q),m.X(p.Q)-86,pad.t+16);
+}
+function drawKurie(p){
+  const ctx=ctxOf("cv-kurie");if(!ctx)return;
+  const W=920,H=470,pad={l:56,r:16,t:16,b:44};
+  /* scale data K onto theory K at mid-window for display */
+  let scale=1;
+  if(lastData&&lastData.fit&&lastFit){
+    const Tm=p.Q*(state.lo+state.hi)/2;
+    const kData=lastData.fit.intercept+lastData.fit.slope*Tm;
+    if(kData>0)scale=kurie(Tm,p,state.assumed)/kData;}
+  const ymax=p.Q*1.12;ctx.clearRect(0,0,W,H);
+  const m=axes(ctx,W,H,pad,p.Q*1.08,ymax,"電子動能 T (MeV)","K(T) (MeV)");
+  ctx.fillStyle="#ffffff14";
+  ctx.fillRect(m.X(state.lo*p.Q),pad.t,
+    m.X(state.hi*p.Q)-m.X(state.lo*p.Q),H-pad.t-pad.b);
+  ctx.strokeStyle="#7ee08a";ctx.lineWidth=2.5;ctx.beginPath();
+  for(let i=1;i<=240;i++){const T=p.Q*0.995*i/240;
+    const y=kurie(T,p,state.assumed);
+    i===1?ctx.moveTo(m.X(T),m.Y(y)):ctx.lineTo(m.X(T),m.Y(y));}
+  ctx.stroke();ctx.lineWidth=1;
+  if(lastFit){ctx.strokeStyle="#ffffff";ctx.setLineDash([6,4]);
+    ctx.beginPath();
+    ctx.moveTo(m.X(0),m.Y(lastFit.intercept));
+    ctx.lineTo(m.X(Math.min(p.Q*1.08,lastFit.endpoint)),m.Y(0));
+    ctx.stroke();ctx.setLineDash([]);}
+  if(state.showData&&lastData){ctx.fillStyle="#ffd166";
+    for(const d of lastData.points){if(d.kurie===null)continue;
+      const y=d.kurie*scale;if(y>ymax)continue;
+      ctx.beginPath();ctx.arc(m.X(d.T),m.Y(y),3.4,0,7);ctx.fill();}}
+  ctx.fillStyle="#a7bfa9";ctx.font="13px system-ui";
+  ctx.fillText("擬合窗",m.X(state.lo*p.Q)+6,pad.t+16);
+}
+function setPreset(name){
+  const pr=PRESETS[name];if(!pr)return;
+  state.preset=name;state.Q=pr.Q;state.Zd=pr.Zd;state.mode=pr.mode;
+  state.shape=pr.shape;state.assumed=pr.shape;
+  document.querySelectorAll("#presets button").forEach(b=>
+    b.classList.toggle("on",b.dataset.preset===name));
+  refresh();
+}
+document.querySelectorAll("#presets button").forEach(b=>
+  b.addEventListener("click",()=>setPreset(b.dataset.preset)));
+$("Qlog").addEventListener("input",e=>{state.Q=Math.pow(10,+e.target.value);refresh();});
+$("Zd").addEventListener("input",e=>{state.Zd=+e.target.value;refresh();});
+$("mode").addEventListener("change",e=>{state.mode=e.target.value;refresh();});
+$("shape").addEventListener("change",e=>{state.shape=e.target.value;refresh();});
+$("assumed").addEventListener("change",e=>{state.assumed=e.target.value;refresh();});
+$("mnu").addEventListener("input",e=>{state.mnuEV=+e.target.value;refresh();});
+$("lo").addEventListener("input",e=>{state.lo=Math.min(+e.target.value/100,state.hi-0.05);refresh();});
+$("hi").addEventListener("input",e=>{state.hi=Math.max(+e.target.value/100,state.lo+0.05);refresh();});
+$("show-data").addEventListener("change",e=>{state.showData=e.target.checked;refresh();});
+$("counts").addEventListener("input",e=>{
+  state.total=Math.round(Math.pow(10,+e.target.value));refresh();});
+$("regen").addEventListener("click",()=>{state.seed+=1;refresh();});
+refresh();
+
+window.__app={ME:ME,ALPHA:ALPHA,PRESETS:PRESETS,state:state,params:params,
+  momentum:momentum,fermi:fermi,shapeFactor:shapeFactor,
+  spectrumRaw:spectrumRaw,spectrumNorm:spectrumNorm,spectrumPDF:spectrumPDF,
+  meanEnergy:meanEnergy,kurie:kurie,kurieFit:kurieFit,linFit:linFit,
+  syntheticData:syntheticData,poisson:poisson,mulberry32:mulberry32,
+  setPreset:setPreset,refresh:refresh,
+  get lastFit(){return lastFit;},get lastData(){return lastData;}};
+</script>
+</body>
+</html>
